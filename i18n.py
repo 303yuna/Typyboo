@@ -16,8 +16,8 @@ T = {
     "图像设置": ("Images", "画像設定"),
     "预设设置": ("Presets", "プリセット設定"),
     "更改的设置会立即生效并自动保存。": (
-        "Changes apply instantly and save automatically.",
-        "変更は即時に適用され、自動保存されます。"),
+        "Changes save automatically.",
+        "変更は自動保存されます。"),
     "以管理员身份重启": ("Restart as Admin", "管理者として再起動"),
     "关闭": ("Close", "閉じる"),
     "大小": ("Size", "サイズ"),
@@ -53,9 +53,9 @@ T = {
     # 图像页
     "基本": ("Base", "基本"),
     "静止时": ("Idle", "待機時"),
-    "左手": ("Left Hand", "左手"),
+    "左手": ("Left", "左手"),
     "打字中（左手）": ("Typing (Left)", "入力中（左手）"),
-    "右手": ("Right Hand", "右手"),
+    "右手": ("Right", "右手"),
     "打字中（右手）": ("Typing (Right)", "入力中（右手）"),
     "图标": ("Icon", "アイコン"),
     "图案列表": ("Patterns", "パターン"),
@@ -101,11 +101,11 @@ T = {
 
     # 权限提示
     "以管理员权限启动，游戏里的按键也能抓到。": (
-        "Running as admin: keys in games can be detected too.",
-        "管理者権限で起動中：ゲーム内のキーも検出できます。"),
+        "Admin mode: game keys can be detected.",
+        "管理者権限：ゲーム内のキーも検出可。"),
     "普通权限，游戏以管理员运行时抓不到按键。": (
-        "Normal privileges: keys can't be detected in admin-run games.",
-        "通常権限では、管理者で動くゲームのキーは検出できません。"),
+        "Normal: can't detect keys in admin games.",
+        "通常権限：管理者ゲームのキーは検出不可。"),
 
     # 对话框
     "挑一张图": ("Choose an image", "画像を選択"),

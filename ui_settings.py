@@ -99,6 +99,23 @@ QPushButton[role="trigger"] { background: #F7F8FA; border: 1px solid #E8ECF0;
     border-radius: 10px; padding: 6px 14px; color: #3C4349; font-size: 11.5px;
     font-family: 'HarmonyOS Sans SC'; }
 QPushButton[role="trigger"]:hover { border-color: #C9D0D6; background: #FFFFFF; }
+/* 卡片里的按钮：英/日文案比中文长，收紧留白，四张才排得下 */
+QPushButton[role="cardPrimary"] { background: #0078D7; border: 1px solid #0078D7;
+    border-radius: 11px; padding: 7px 9px; color: #FFFFFF; font-size: 11.5px;
+    font-weight: 600; font-family: 'HarmonyOS Sans SC'; }
+QPushButton[role="cardPrimary"]:hover { background: #106EBE; }
+QPushButton[role="cardGhost"] { background: #FFFFFF; border: 1px solid #E3E7EC;
+    border-radius: 11px; padding: 7px 9px; color: #23282D; font-size: 11.5px;
+    font-family: 'HarmonyOS Sans SC'; }
+QPushButton[role="cardGhost"]:hover { border-color: #C9D0D6; }
+QPushButton[role="cardMini"] { background: #FFFFFF; border: 1px solid #E3E7EC;
+    border-radius: 9px; padding: 3px 8px; color: #6C737A; font-size: 10.5px;
+    font-family: 'HarmonyOS Sans SC'; }
+QPushButton[role="cardMini"]:hover { color: #23282D; border-color: #C9D0D6; }
+QPushButton[role="cardTrigger"] { background: #F7F8FA; border: 1px solid #E8ECF0;
+    border-radius: 10px; padding: 5px 9px; color: #3C4349; font-size: 11px;
+    font-family: 'HarmonyOS Sans SC'; }
+QPushButton[role="cardTrigger"]:hover { border-color: #C9D0D6; background: #FFFFFF; }
 QComboBox { background: #FFFFFF; border: 1px solid #E3E7EC; border-radius: 11px;
     padding: 8px 14px; font-size: 12.5px; color: #23282D; min-height: 20px;
     font-family: 'HarmonyOS Sans SC'; }
@@ -365,10 +382,11 @@ def _rounded(rect, r):
 
 
 class ImageCard(Card):
-    """一张图一格：标题 + 标签 + 预览 + 两个按钮。"""
+    """一张图一格：标题 + 标签 + 预览 + 两个按钮。宽度写死，三种语言排版一致。"""
 
-    def __init__(self, title, sub, on_pick, on_reset, pm_size=(176, 118), parent=None):
+    def __init__(self, title, sub, on_pick, on_reset, pm_size=(126, 84), parent=None):
         super().__init__(parent)
+        self.setFixedWidth(176)
         self.row = QHBoxLayout()
         self.row.setContentsMargins(0, 0, 0, 0)
         lb = QLabel(title)
@@ -391,21 +409,21 @@ class ImageCard(Card):
 
         btns = QHBoxLayout()
         btns.setContentsMargins(0, 4, 0, 0)
-        btns.setSpacing(8)
+        btns.setSpacing(6)
         b_pick = QPushButton("更换")
-        b_pick.setProperty("role", "primary")
+        b_pick.setProperty("role", "cardPrimary")
         b_pick.setCursor(Qt.PointingHandCursor)
         b_pick.clicked.connect(on_pick)
         b_reset = QPushButton("默认")
-        b_reset.setProperty("role", "ghost")
+        b_reset.setProperty("role", "cardGhost")
         b_reset.setCursor(Qt.PointingHandCursor)
         b_reset.clicked.connect(on_reset)
-        btns.addWidget(b_pick)
-        btns.addWidget(b_reset)
+        btns.addWidget(b_pick, 1)
+        btns.addWidget(b_reset, 1)
         self.v.addLayout(btns)
 
     def set_custom(self, custom):
-        self.tag.setText("自定义" if custom else "默认")
+        self.tag.setText(tr("自定义") if custom else tr("默认"))
         self.tag.setObjectName("tag" if custom else "tagOff")
         self.tag.style().unpolish(self.tag)
         self.tag.style().polish(self.tag)
@@ -414,6 +432,7 @@ class ImageCard(Card):
 class PatternCard(Card):
     def __init__(self, title, on_pick, on_reset, on_trigger, on_remove, parent=None):
         super().__init__(parent)
+        self.setFixedWidth(176)
         self.row = QHBoxLayout()
         self.row.setContentsMargins(0, 0, 0, 0)
         lb = QLabel(title)
@@ -421,17 +440,17 @@ class PatternCard(Card):
         self.row.addWidget(lb)
         self.row.addStretch(1)
         b_del = QPushButton("删除")
-        b_del.setProperty("role", "mini")
+        b_del.setProperty("role", "cardMini")
         b_del.setCursor(Qt.PointingHandCursor)
         b_del.clicked.connect(on_remove)
         self.row.addWidget(b_del)
         self.v.addLayout(self.row)
 
         self.trigger = QPushButton("触发：")
-        self.trigger.setProperty("role", "trigger")
+        self.trigger.setProperty("role", "cardTrigger")
         self.trigger.setCursor(Qt.PointingHandCursor)
         self.trigger.clicked.connect(on_trigger)
-        self.trigger.setMaximumWidth(176)
+        self.trigger.setMaximumWidth(150)
         self.v.addWidget(self.trigger, 0, Qt.AlignLeft)
 
         self.preview = CheckerPreview()
@@ -440,17 +459,17 @@ class PatternCard(Card):
 
         btns = QHBoxLayout()
         btns.setContentsMargins(0, 2, 0, 0)
-        btns.setSpacing(8)
+        btns.setSpacing(6)
         b_pick = QPushButton("更换")
-        b_pick.setProperty("role", "primary")
+        b_pick.setProperty("role", "cardPrimary")
         b_pick.setCursor(Qt.PointingHandCursor)
         b_pick.clicked.connect(on_pick)
         b_reset = QPushButton("默认")
-        b_reset.setProperty("role", "ghost")
+        b_reset.setProperty("role", "cardGhost")
         b_reset.setCursor(Qt.PointingHandCursor)
         b_reset.clicked.connect(on_reset)
-        btns.addWidget(b_pick)
-        btns.addWidget(b_reset)
+        btns.addWidget(b_pick, 1)
+        btns.addWidget(b_reset, 1)
         self.v.addLayout(btns)
 
     def set_trigger(self, text):
@@ -847,7 +866,7 @@ class SettingsWindow(QWidget):
         pats = self.cfg.get("patterns") or []
         for i in range(len(pats)):
             card = PatternCard(
-                "图案 %d" % (i + 1),
+                tr("图案 %d") % (i + 1),
                 lambda _=False, j=i: self._pick_pattern(j),
                 lambda _=False, j=i: self._reset_pattern(j),
                 lambda _=False, j=i: self._edit_trigger(j),
@@ -972,11 +991,12 @@ class SettingsWindow(QWidget):
         self.lb_current.setText(self._summary())
 
     def _update_admin(self):
+        # 这段文案每次 sync_all 都会重设，必须现翻，不然切语言后又变回中文
         if is_admin():
-            self.lb_admin.setText("以管理员权限启动，游戏里的按键也能抓到。")
+            self.lb_admin.setText(tr("以管理员权限启动，游戏里的按键也能抓到。"))
             self.b_admin.setVisible(False)
         else:
-            self.lb_admin.setText("普通权限，游戏以管理员运行时抓不到按键。")
+            self.lb_admin.setText(tr("普通权限，游戏以管理员运行时抓不到按键。"))
             self.b_admin.setVisible(True)
 
     def _relaunch_admin(self):
