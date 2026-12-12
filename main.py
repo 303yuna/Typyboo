@@ -529,6 +529,7 @@ class KeyBridge(QObject):
 
     pressed = Signal(str)
     released = Signal(str)
+    repeated = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -551,6 +552,8 @@ class KeyBridge(QObject):
         if not label:
             return
         if label in self.down:
+            # 长按的自动重复：只刷新"还在按"的时间，不重新 bump
+            self.repeated.emit()
             return
         self.down.add(label)
         self.pressed.emit(label)
@@ -726,6 +729,7 @@ class PetCanvas(QWidget):
         self.idle_v = 1.0
         self.key_count = 0
         self.held = False
+        self._stale_release = False
         self._cached = {}
         self.white = {}
         self.theme = "light"
@@ -775,6 +779,12 @@ class PetCanvas(QWidget):
             self.energy = max(0.0, 1.0 - age / 0.35)
         else:
             self.energy = 0.0
+
+        # 兜底：松键事件偶尔会丢（切窗口、游戏抢焦点），held 会卡住不回待机。
+        # 太久没新按键就当已经松开，保证一定回到待机帧。
+        if self.held and (now0 - self.last_key) > 1.0:
+            self.held = False
+            self._stale_release = True
 
         if self.jv != 0.0 or self.jy < 0.0:
             self.jy += self.jv * dt + 0.5 * self.GRAVITY * dt * dt
@@ -1238,6 +1248,7 @@ class PetWindow(QWidget):
         self.bridge = KeyBridge(self)
         self.bridge.pressed.connect(self.on_key_down)
         self.bridge.released.connect(self.on_key_up)
+        self.bridge.repeated.connect(self.on_key_repeat)
 
         self.reload_images()
         self.relayout()
@@ -1410,11 +1421,19 @@ class PetWindow(QWidget):
         if not self.bridge.down:
             self.canvas.release()
 
+    def on_key_repeat(self):
+        """长按的自动重复：把最后按键时间往后推，别被兜底误判成松键丢失。"""
+        self.canvas.last_key = time.monotonic()
+
     def on_tick(self):
         now = time.monotonic()
         dt = min(0.1, max(0.001, now - self._last_tick))
         self._last_tick = now
         self.canvas.tick(dt)
+        # 兜底强制松开过：把键钩子里残留的键清掉，下次按键才不会被当成"还按着"忽略
+        if getattr(self.canvas, "_stale_release", False):
+            self.canvas._stale_release = False
+            self.bridge.down.clear()
         self.strip.tick(dt)
 
     # --- 鼠标
