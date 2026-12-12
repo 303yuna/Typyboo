@@ -238,6 +238,20 @@ STOP_FLAG = os.path.join(DATA_DIR, "quit.flag")
 WANT_ADMIN = os.path.join(DATA_DIR, "want_admin.flag")
 AUTOSTART_ARG = "--autostart"
 GUARD_PID_FILE = os.path.join(DATA_DIR, "guard.pid")
+MAIN_PATH = os.path.join(DATA_DIR, "main.path")
+
+MAIN_MUTEX = "TypybooMain_Alive_883b"
+GUARD_MUTEX = "TypybooGuard_Alive_883b"
+GUARD_EXE_NAME = "TypybooGuard.exe"
+
+SYNCHRONIZE = 0x00100000
+ERROR_ALREADY_EXISTS = 183
+CREATE_NO_WINDOW = 0x08000000
+
+# 主程序自己持有的互斥体，守护靠它判断我还在不在（句柄要留住）
+_main_mutex_handle = None
+# 独立守护进程对象
+_guard_proc = None
 
 
 def _pid_alive(pid):
@@ -296,85 +310,75 @@ def _spawn(args):
                             stdin=subprocess.DEVNULL, stdout=err, stderr=err)
 
 
-def spawn_guard():
-    """照着时钟那套做的守护：主进程没了就把它拉起来。"""
+def hold_main_mutex():
+    """主程序持有这个互斥体；独立守护靠它判断我还活着。
+    句柄必须留住，函数返回后不能被 GC 回收掉。"""
+    global _main_mutex_handle
     try:
-        return _spawn(_self_args() + [GUARD_ARG, str(os.getpid())])
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateMutexW.restype = wintypes.HANDLE
+        _main_mutex_handle = k.CreateMutexW(None, False, MAIN_MUTEX)
     except Exception:
+        pass
+
+
+def guard_alive():
+    """独立守护开着的话，它的互斥体就在。跨权限打不开时退回数进程名。"""
+    try:
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenMutexW.restype = wintypes.HANDLE
+        h = k.OpenMutexW(SYNCHRONIZE, False, GUARD_MUTEX)
+        if h:
+            k.CloseHandle(h)
+            return True
+    except Exception:
+        pass
+    try:
+        out = subprocess.run(
+            ["tasklist", "/fi", "IMAGENAME eq %s" % GUARD_EXE_NAME, "/nh"],
+            capture_output=True, timeout=8, creationflags=CREATE_NO_WINDOW)
+        txt = (out.stdout or b"").decode("mbcs", "ignore").lower()
+        return GUARD_EXE_NAME.lower() in txt
+    except Exception:
+        return False
+
+
+def guard_exe_path():
+    """独立守护 exe 跟主程序放一起（桌面/安装目录）。"""
+    return os.path.join(BASE_DIR, GUARD_EXE_NAME)
+
+
+def spawn_guard():
+    """拉起独立守护 TypybooGuard.exe。
+    进程名跟主程序不同，任务管理器结束 Typyboo.exe 不会连带杀掉它。"""
+    global _guard_proc
+    g = guard_exe_path()
+    if not os.path.isfile(g):
+        _glog("guard exe missing: %s" % g)
+        return None
+    try:
+        with open(MAIN_PATH, "w", encoding="utf-8") as f:
+            f.write(os.path.abspath(sys.executable))
+    except Exception:
+        pass
+    try:
+        _guard_proc = _spawn([g])
+        return _guard_proc
+    except Exception as e:
+        _glog("spawn guard error: %r" % e)
         return None
 
 
-def _kill_pid(pid):
-    try:
-        k = ctypes.WinDLL("kernel32", use_last_error=True)
-        k.OpenProcess.restype = wintypes.HANDLE
-        h = k.OpenProcess(0x0001, False, pid)      # PROCESS_TERMINATE
-        if h:
-            k.TerminateProcess(h, 0)
-            k.CloseHandle(h)
-    except Exception:
-        pass
-
-
-def run_guard(pid):
-    # 把自己身上的 PyInstaller 痕迹抹掉。
-    # 这些变量会一路继承给拉起的新进程，新 exe 看到 _MEIPASS / PYTHONHOME
-    # 指向一个已经不存在的临时目录，bootloader 直接起不来（这才是保活一直拉不起新实例的真凶）
-    for k in ("_MEIPASS", "_MEIPASS2", "PYTHONHOME", "PYTHONPATH",
-              "_PYI_SPLASH_IPC"):
-        os.environ.pop(k, None)
-    for k in [x for x in os.environ if x.startswith("_PYI")]:
-        os.environ.pop(k, None)
-
-    # 之前残留的守护先清掉，不然它们也盯着旧 pid，一杀就叠出好几只
-    try:
-        with open(GUARD_PID_FILE, "r") as f:
-            old = int(f.read().strip())
-        if old and old != os.getpid():
-            _kill_pid(old)
-            _glog("killed stale guard %d" % old)
-    except Exception:
-        pass
-    try:
-        with open(GUARD_PID_FILE, "w") as f:
-            f.write(str(os.getpid()))
-    except Exception:
-        pass
-
-    _glog("guard up, watching %d" % pid)
-    while True:
-        # 主进程是正常退出的话会留这个标记，别再把人家拉起来
-        if os.path.exists(STOP_FLAG):
-            _glog("quit flag, guard stops")
-            try:
-                os.remove(STOP_FLAG)
-            except Exception:
-                pass
-            return 0
-        if not _pid_alive(pid):
-            _glog("main gone, trying to respawn")
-            ok = False
-            for i in range(3):
-                try:
-                    proc = _spawn(_self_args())
-                except Exception as e:
-                    _glog("spawn error: %r" % (e,))
-                    proc = None
-                if proc is not None:
-                    time.sleep(7)               # 等它解压起来
-                    if proc.poll() is None:
-                        _glog("respawn ok, pid=%s (try %d)" % (proc.pid, i + 1))
-                        ok = True
-                        break
-                _glog("respawn try %d failed" % (i + 1))
-                time.sleep(2)
-            if not ok:
-                _glog("respawn gave up")
-            return 0
-        time.sleep(2.0)
+def ensure_guard():
+    """定时器里用：守护不在了就补一个。"""
+    if not guard_alive():
+        _glog("guard gone, respawning")
+        return spawn_guard()
+    return _guard_proc
 
 
 def stop_guard(proc):
+    """正常退出：留 quit.flag 让守护自己停，别再把我拉回来。"""
     try:
         with open(STOP_FLAG, "w") as f:
             f.write("1")
@@ -385,16 +389,6 @@ def stop_guard(proc):
             os.remove(GUARD_PID_FILE)
     except Exception:
         pass
-    try:
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            proc.wait(timeout=2)
-    except Exception:
-        try:
-            if proc is not None:
-                proc.kill()
-        except Exception:
-            pass
 
 
 # ---------------------------------------------------------------- 权限
@@ -1535,14 +1529,6 @@ def make_tray(win):
 # ---------------------------------------------------------------- 入口
 
 def main():
-    if GUARD_ARG in sys.argv:
-        i = sys.argv.index(GUARD_ARG)
-        try:
-            pid = int(sys.argv[i + 1])
-        except Exception:
-            return 0
-        return run_guard(pid)
-
     # 上次是提权跑的，这次也提上去——不然游戏里又抓不到按键了。
     # 开机自启带 --autostart，跳过，免得开机弹 UAC 没人点。
     if (os.path.exists(WANT_ADMIN) and not is_admin()
@@ -1574,6 +1560,7 @@ def main():
         box.exec()
         return 0
     app._lock = lock
+    hold_main_mutex()
 
     from i18n import set_lang, tr
     cfg = load_config()
@@ -1594,6 +1581,12 @@ def main():
 
     win.guard = spawn_guard()
     app.aboutToQuit.connect(lambda: stop_guard(win.guard))
+    # 双向兜底：守护被结束了，主程序把它补回来（时钟那边也是对拉）
+    guard_watch = QTimer(win)
+    guard_watch.setInterval(4000)
+    guard_watch.timeout.connect(ensure_guard)
+    guard_watch.start()
+    app._guard_watch = guard_watch
 
     def excepthook(t, v, tb):
         print("".join(traceback.format_exception(t, v, tb)))
