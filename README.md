@@ -28,30 +28,6 @@
 
 两个 exe 要放在**同一个目录**（比如都放桌面）：`Typyboo.exe` 靠旁边的 `TypybooGuard.exe` 起守护。只拷主程序、不带守护的话，保活就不生效。
 
-## 运行
-
-需要 Windows + Python 3.9 以上。
-
-```bash
-pip install -r requirements.txt
-python main.py
-```
-
-或者双击 `run.bat`。想直接跑打包好的版本，从 releases 下 `Typyboo.zip`，解压出来双击 `Typyboo.exe` 就行。
-
-第一次启动会申请管理员权限——开了才能抓到以管理员身份运行的游戏里的按键。不提权也能用，只是在普通程序里打字有反应。
-
-## 打包成 exe
-
-用仓库里的 `Typyboo.spec`，一次打出主程序和独立守护两个 exe：
-
-```bash
-pip install pyinstaller
-pyinstaller --noconfirm --clean Typyboo.spec
-```
-
-产物在 `dist/`：`Typyboo.exe`（主程序）和 `TypybooGuard.exe`（守护），两个都要带上。spec 里已经排除了用不到的模块（numpy / pandas / QtWebEngine 等）、drop 掉多余的 Qt 图片插件 DLL，守护不带 Qt 所以只有几 MB。
-
 ## 文件结构
 
 | 文件 | 作用 |
