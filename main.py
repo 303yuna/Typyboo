@@ -802,12 +802,12 @@ class PetCanvas(QWidget):
             self.frame_name = "basic"
         elif self.held:
             # 手还按着就一直显示这张打字的脸，别自己回待机
-            self.frame_name = "right" if ((self.key_count - 1) // 2) % 2 else "left"
+            self.frame_name = "right" if (self.key_count - 1) % 2 else "left"
         elif age > 0.72:
             self.frame_name = "basic"
         elif age <= 0.28:
-            # 左右手交替，每按两下换一次
-            self.frame_name = "right" if ((self.key_count - 1) // 2) % 2 else "left"
+            # 左右手每按一下交替
+            self.frame_name = "right" if (self.key_count - 1) % 2 else "left"
         # 0.28 ～ 0.72 秒这一段故意什么都不做：
         # 停在按完最后一下的那张脸上，停住看一眼，再回待机
         self.update()
