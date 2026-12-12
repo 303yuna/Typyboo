@@ -513,6 +513,10 @@ def build_key_labels():
         "page_up": "PgUp", "page_down": "PgDn", "print_screen": "PrtSc",
         "num_lock": "Num", "scroll_lock": "ScrLk", "pause": "Pause",
     }
+    for n in range(1, 13):
+        if getattr(kb.Key, "f%d" % n, None) is not None:
+            M["f%d" % n] = "F%d" % n
+
     out = {}
     for attr, label in M.items():
         k = getattr(kb.Key, attr, None)
@@ -522,6 +526,19 @@ def build_key_labels():
 
 
 KEY_LABELS = build_key_labels()
+
+
+def label_of_key(key):
+    """把 pynput 的键对象转成配置里存的键名，录制弹窗和运行时共用一套。"""
+    if key in KEY_LABELS:
+        return KEY_LABELS[key]
+    ch = getattr(key, "char", None)
+    if isinstance(ch, str) and ch and ch.isprintable():
+        return ch.upper()
+    vk = getattr(key, "vk", None)
+    if isinstance(vk, int) and 0x60 <= vk <= 0x69:
+        return "Num%d" % (vk - 0x60)
+    return None
 
 
 class KeyBridge(QObject):
@@ -537,15 +554,7 @@ class KeyBridge(QObject):
         self.down = set()
 
     def _label(self, key):
-        if key in KEY_LABELS:
-            return KEY_LABELS[key]
-        ch = getattr(key, "char", None)
-        if isinstance(ch, str) and ch and ch.isprintable():
-            return ch.upper()
-        vk = getattr(key, "vk", None)
-        if isinstance(vk, int) and 0x60 <= vk <= 0x69:
-            return "Num%d" % (vk - 0x60)
-        return None
+        return label_of_key(key)
 
     def _on_press(self, key):
         label = self._label(key)

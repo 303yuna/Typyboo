@@ -7,7 +7,8 @@
 import os
 import shutil
 
-from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QTimer, QVariantAnimation
+import pynput.keyboard as kb
+from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -41,6 +42,7 @@ from main import (
     default_image,
     forget_admin,
     is_admin,
+    label_of_key,
     load_config,
     prepare_pixmap,
     relaunch_as_admin,
@@ -134,6 +136,14 @@ QScrollBar::handle:vertical { background: #DFE3E8; border-radius: 4px; min-heigh
 QScrollBar::handle:vertical:hover { background: #CFD5DB; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+/* 按键录制弹窗 */
+QDialog#capture { background: #FFFFFF; }
+QLabel#capHint { font-size: 11.5px; color: #8B9198; }
+QLabel#capKey { font-size: 26px; font-weight: 800; color: #0078D7;
+    background: #F2F8FD; border: 2px dashed #B9D9F2; border-radius: 14px;
+    padding: 18px 10px; qproperty-alignment: AlignCenter; }
+QLabel#capKey[waiting="true"] { color: #9AA0A6; border-color: #E3E7EC;
+    background: #F7F8FA; font-size: 15px; font-weight: 500; }
 """
 
 
@@ -546,6 +556,114 @@ def pretty_key(k):
     if not k:
         return tr("未绑定")
     return KEY_PRETTY.get(k, k)
+
+
+class KeyCaptureDialog(QDialog):
+    """按键录制：按下什么键就录什么，Esc / 方向键这类特殊键也能直接按。"""
+
+    captured = Signal(str)
+
+    def __init__(self, current="", parent=None):
+        super().__init__(parent)
+        self.setObjectName("capture")
+        self.setWindowTitle(tr("绑定触发键"))
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+        self.setStyleSheet(QSS)
+        self.setFixedSize(360, 250)
+        self.value = current or ""
+        self.captured.connect(self._on_captured)
+        self.listener = None
+
+        v = QVBoxLayout(self)
+        v.setContentsMargins(22, 18, 22, 16)
+        v.setSpacing(12)
+
+        title = QLabel(tr("绑定触发键"))
+        title.setObjectName("h1")
+        v.addWidget(title)
+
+        hint = QLabel(tr("按下你想绑定的键，Esc 这种也能直接按。"))
+        hint.setObjectName("capHint")
+        hint.setWordWrap(True)
+        v.addWidget(hint)
+
+        self.cap = QLabel(tr("等待按键…"))
+        self.cap.setObjectName("capKey")
+        self.cap.setProperty("waiting", True)
+        self.cap.setMinimumHeight(76)
+        if self.value:
+            self.cap.setText(pretty_key(self.value))
+            self.cap.setProperty("waiting", False)
+        v.addWidget(self.cap, 1)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        b_clear = QPushButton(tr("清除绑定"))
+        b_clear.setProperty("role", "ghost")
+        b_cancel = QPushButton(tr("取消"))
+        b_cancel.setProperty("role", "ghost")
+        b_ok = QPushButton(tr("确定"))
+        b_ok.setProperty("role", "primary")
+        for b in (b_clear, b_cancel, b_ok):
+            b.setCursor(Qt.PointingHandCursor)
+        b_clear.clicked.connect(self._clear)
+        b_cancel.clicked.connect(self.reject)
+        b_ok.clicked.connect(self.accept)
+        row.addWidget(b_clear)
+        row.addStretch(1)
+        row.addWidget(b_cancel)
+        row.addWidget(b_ok)
+        v.addLayout(row)
+
+    def _on_captured(self, label):
+        self.value = label
+        self.cap.setText(pretty_key(label) if label else tr("未绑定"))
+        self.cap.setProperty("waiting", False)
+        self.cap.style().unpolish(self.cap)
+        self.cap.style().polish(self.cap)
+
+    def _clear(self):
+        self.value = ""
+        self.cap.setText(tr("等待按键…"))
+        self.cap.setProperty("waiting", True)
+        self.cap.style().unpolish(self.cap)
+        self.cap.style().polish(self.cap)
+
+    def _on_press(self, key):
+        label = label_of_key(key)
+        if label:
+            self.captured.emit(label)
+
+    def keyPressEvent(self, ev):
+        # Esc / Enter 交给录制逻辑，不当成关闭或确定
+        if ev.key() in (Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter):
+            return
+        super().keyPressEvent(ev)
+
+    def exec(self):
+        # 录制时停掉主程序的钩子，免得按键让宠物又跳又冒键帽
+        main_bridge = getattr(getattr(self.parent(), "win", None), "bridge", None)
+        main_was_on = bool(main_bridge and main_bridge.listener)
+        if main_was_on:
+            main_bridge.stop()
+        self.listener = kb.Listener(on_press=self._on_press)
+        self.listener.daemon = True
+        self.listener.start()
+        try:
+            return super().exec()
+        finally:
+            if self.listener:
+                self.listener.stop()
+                self.listener = None
+            if main_was_on:
+                main_bridge.start()
+
+    @classmethod
+    def capture(cls, current, parent=None):
+        d = cls(current, parent)
+        if d.exec() == QDialog.Accepted:
+            return d.value, True
+        return current, False
 
 
 class SettingsWindow(QWidget):
@@ -1125,15 +1243,11 @@ class SettingsWindow(QWidget):
 
     def _edit_trigger(self, i):
         cur = self.cfg["patterns"][i].get("key") or ""
-        text, ok = QInputDialog.getText(
-            self, "绑定触发键",
-            "填一个键：字母直接写（A），或者写 Enter / Space / Tab / ⌫ / ? / ↑ …\n"
-            "Shift + / 这种组合填 ? 就行。留空表示不绑定。",
-            text=cur)
+        value, ok = KeyCaptureDialog.capture(cur, self)
         if not ok:
             return
-        self.cfg["patterns"][i]["key"] = text.strip()
-        self.pat_cards[i].set_trigger(pretty_key(text.strip()))
+        self.cfg["patterns"][i]["key"] = value
+        self.pat_cards[i].set_trigger(pretty_key(value))
         save_config(self.cfg)
 
     def _add_pattern(self):

@@ -110,12 +110,14 @@ T = {
     # 对话框
     "挑一张图": ("Choose an image", "画像を選択"),
     "绑定触发键": ("Bind Trigger Key", "トリガーキーを設定"),
-    "填一个键：字母直接写（A），或者写 Enter / Space / Tab / ⌫ / ? / ↑ …\n"
-    "Shift + / 这种组合填 ? 就行。留空表示不绑定。": (
-        "Enter a key: a letter (A), or Enter / Space / Tab / ⌫ / ? / ↑ …\n"
-        "For Shift + / just write ?. Leave blank to unbind.",
-        "キーを入力：文字（A）、または Enter / Space / Tab / ⌫ / ? / ↑ …\n"
-        "Shift + / は ? と入力。空欄で解除します。"),
+    "按下你想绑定的键，Esc 这种也能直接按。": (
+        "Press the key you want to bind. Esc and other special keys work too.",
+        "割り当てたいキーを押してください。Esc などの特殊キーもそのまま押せます。"),
+    "等待按键…": ("Waiting for a key…", "キー入力待ち…"),
+    "确定": ("OK", "OK"),
+    "取消": ("Cancel", "キャンセル"),
+    "清除绑定": ("Clear", "解除"),
+    "组合键（如 Ctrl + A）": ("Combos (e.g. Ctrl + A)", "複合キー（Ctrl + A など）"),
 
     # 档位名
     "小": ("Small", "小"),
