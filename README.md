@@ -36,7 +36,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-或者双击 `run.bat`。想直接跑打包好的版本，从 releases 下 `Typyboo.zip`，解压出来双击 `Typyboo.exe` 就行。两个 exe 要放在一起，一起移动。
+或者双击 `run.bat`。想直接跑打包好的版本，从 releases 下 `Typyboo.zip`，解压出来双击 `Typyboo.exe` 就行。
 
 第一次启动会申请管理员权限——开了才能抓到以管理员身份运行的游戏里的按键。不提权也能用，只是在普通程序里打字有反应。
 
