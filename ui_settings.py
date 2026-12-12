@@ -29,11 +29,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from i18n import LANGS, apply_i18n, current_lang, set_lang, tr
 from main import (
     ASSET_DIR,
     DEFAULT_CONFIG,
     IMAGE_DIR,
     JELLIES,
+    MAX_PATTERNS,
     SCALES,
     SHAKES,
     forget_admin,
@@ -195,7 +197,7 @@ class SliderRow(QWidget):
 
         lb = QLabel(label)
         lb.setObjectName("h2")
-        lb.setFixedWidth(80)
+        lb.setFixedWidth(96)
 
         self.s = QSlider(Qt.Horizontal)
         self.s.setRange(int(round(lo / step)), int(round(hi / step)))
@@ -221,7 +223,7 @@ class SliderRow(QWidget):
             return "%d%%" % round(v * 100)
         if self.fmt == "px":
             return "%d px" % round(v)
-        return "%.1f 秒" % v
+        return "%.1f %s" % (v, tr("秒"))
 
     def _changed(self, _v):
         self.val.setText(self._text())
@@ -443,7 +445,7 @@ class PatternCard(Card):
         self.v.addLayout(btns)
 
     def set_trigger(self, text):
-        self.trigger.setText("触发：%s" % text)
+        self.trigger.setText(tr("触发：") + text)
 
 
 class PresetCard(Card):
@@ -514,7 +516,7 @@ KEY_PRETTY = {
 
 def pretty_key(k):
     if not k:
-        return "未绑定"
+        return tr("未绑定")
     return KEY_PRETTY.get(k, k)
 
 
@@ -538,6 +540,8 @@ class SettingsWindow(QWidget):
 
         self._build()
         self.sync_all()
+        self.setWindowTitle(tr("Typyboo - 设置"))
+        apply_i18n(self)
 
         scr = QApplication.primaryScreen().availableGeometry()
         self.move(scr.center() - self.rect().center())
@@ -604,6 +608,9 @@ class SettingsWindow(QWidget):
         foot.addWidget(b_close)
         v.addLayout(foot)
 
+        self.setWindowTitle(tr("Typyboo - 设置"))
+        apply_i18n(self)
+
     def _switch(self, idx):
         self.stack.setCurrentIndex(idx)
         for i, b in enumerate(self.tabs):
@@ -633,6 +640,12 @@ class SettingsWindow(QWidget):
         # 宠物：大小 + 抖动 合成一张，别再摆两张空卡片
         c1 = Card()
         grid = QGridLayout()
+
+        # 语言：三语切换，选中即重建面板
+        lb_lang = QLabel(tr("语言"))
+        lb_lang.setFixedWidth(42)
+        lb_lang.setStyleSheet("color:#5C636A;")
+        self.pills_lang = Pills(LANGS, current_lang(), self._set_lang)
         grid.setContentsMargins(0, 2, 0, 2)
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(12)
@@ -660,6 +673,8 @@ class SettingsWindow(QWidget):
                                  lambda val: self._set("jelly", int(val)))
         grid.addWidget(lb_jelly, 2, 0)
         grid.addWidget(self.pills_jelly, 2, 1)
+        grid.addWidget(lb_lang, 3, 0)
+        grid.addWidget(self.pills_lang, 3, 1)
         grid.setColumnStretch(1, 1)
         c1.v.addLayout(grid)
         v.addWidget(c1)
@@ -761,22 +776,36 @@ class SettingsWindow(QWidget):
             grid.addWidget(card, 0, col)
             self.img_cards[which] = card
 
-        self.pat_cards = []
+        for col in range(4):
+            grid.setColumnStretch(col, 1)
+        v.addLayout(grid)
+
+        # 图案列表：可增删，最多 MAX_PATTERNS 个
+        head = QHBoxLayout()
+        head.setContentsMargins(2, 4, 2, 0)
+        self.lb_pat_count = QLabel("图案列表")
+        self.lb_pat_count.setObjectName("h2")
+        head.addWidget(self.lb_pat_count)
+        head.addStretch(1)
+        self.b_add_pat = QPushButton("＋ 添加图案")
+        self.b_add_pat.setProperty("role", "mini")
+        self.b_add_pat.setCursor(Qt.PointingHandCursor)
+        self.b_add_pat.clicked.connect(self._add_pattern)
+        head.addWidget(self.b_add_pat)
+        v.addLayout(head)
+
+        self.pat_grid = QGridLayout()
+        self.pat_grid.setHorizontalSpacing(12)
+        self.pat_grid.setVerticalSpacing(12)
+        for col in range(4):
+            self.pat_grid.setColumnStretch(col, 1)
+        v.addLayout(self.pat_grid)
+
         tips = [
-            "图案 1 ～ 3 各绑一个键，按下的那一刻换成那张图。",
+            "每个图案绑一个键，按下的那一刻换成那张图。",
             "换图会复制到程序目录，按透明边裁齐再缩放。",
             "三张主图最好同尺寸、同姿势，切换才不跳。",
         ]
-        for col in range(3):
-            card = PatternCard(
-                "图案 %d" % (col + 1),
-                lambda _=False, i=col: self._pick_pattern(i),
-                lambda _=False, i=col: self._reset_pattern(i),
-                lambda _=False, i=col: self._edit_trigger(i),
-                lambda _=False, i=col: self._remove_pattern(i))
-            grid.addWidget(card, 1, col)
-            self.pat_cards.append(card)
-
         notes = QWidget()
         nv = QVBoxLayout(notes)
         nv.setContentsMargins(2, 6, 6, 6)
@@ -786,14 +815,41 @@ class SettingsWindow(QWidget):
             lb.setObjectName("desc")
             lb.setWordWrap(True)
             nv.addWidget(lb)
-        nv.addStretch(1)
-        grid.addWidget(notes, 1, 3)
+        v.addWidget(notes)
 
-        for col in range(4):
-            grid.setColumnStretch(col, 1)
-        v.addLayout(grid)
+        self.pat_cards = []
+        self._rebuild_patterns()
         v.addStretch(1)
         return self._scroll(page)
+
+    def _rebuild_patterns(self):
+        """按当前配置重建图案卡片。索引跟 patterns 列表一一对应。"""
+        while self.pat_grid.count():
+            item = self.pat_grid.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        self.pat_cards = []
+        pats = self.cfg.get("patterns") or []
+        for i in range(len(pats)):
+            card = PatternCard(
+                "图案 %d" % (i + 1),
+                lambda _=False, j=i: self._pick_pattern(j),
+                lambda _=False, j=i: self._reset_pattern(j),
+                lambda _=False, j=i: self._edit_trigger(j),
+                lambda _=False, j=i: self._remove_pattern(j))
+            self.pat_grid.addWidget(card, i // 4, i % 4)
+            self.pat_cards.append(card)
+        self.lb_pat_count.setText(tr("图案列表 (%d/%d)") % (len(pats), MAX_PATTERNS))
+        self.b_add_pat.setEnabled(len(pats) < MAX_PATTERNS)
+        self._sync_patterns()
+
+    def _sync_patterns(self):
+        c = self.cfg
+        for i, card in enumerate(self.pat_cards):
+            item = c["patterns"][i]
+            card.set_trigger(pretty_key(item.get("key")))
+            card.preview.set_pixmap(self._current_pattern(i))
 
     # ---------- 预设
     def _page_presets(self):
@@ -891,10 +947,10 @@ class SettingsWindow(QWidget):
             card.set_custom(bool((c.get("images") or {}).get(which)))
             card.preview.set_pixmap(self._current_pixmap(which))
 
-        for i, card in enumerate(self.pat_cards):
-            item = c["patterns"][i]
-            card.set_trigger(pretty_key(item.get("key")))
-            card.preview.set_pixmap(self._current_pattern(i))
+        if len(self.pat_cards) != len(c.get("patterns") or []):
+            self._rebuild_patterns()
+        else:
+            self._sync_patterns()
 
         name = c.get("preset") or "标准"
         for n, card in self.preset_cards.items():
@@ -925,15 +981,29 @@ class SettingsWindow(QWidget):
         return prepare_pixmap(path, ("img_%s" % which) if custom else ("def_%s" % which))
 
     def _current_pattern(self, i):
-        path = self.cfg["patterns"][i].get("path") or os.path.join(
-            ASSET_DIR, "pattern%d.png" % i)
-        return prepare_pixmap(path, ("pat_%d" % i) if self.cfg["patterns"][i].get("path")
-                              else ("defpat_%d" % i))
+        path = self.cfg["patterns"][i].get("path")
+        if path:
+            return prepare_pixmap(path, "pat_%d" % i)
+        if i < 3:
+            return prepare_pixmap(os.path.join(ASSET_DIR, "pattern%d.png" % i),
+                                  "defpat_%d" % i)
+        return None
 
     # ---------- 改动
     def _set(self, key, value):
         self.cfg[key] = value
         self._save_timer.start()
+
+    def _set_lang(self, code):
+        if code == current_lang():
+            return
+        self.cfg["lang"] = code
+        set_lang(code)
+        save_config(self.cfg)
+        # 重建面板，让所有文案按新语言重画
+        self.win.settings = None
+        self.win.open_settings()
+        self.close()
 
     def _set_scale(self, val):
         self.cfg["scale"] = float(val)
@@ -998,7 +1068,10 @@ class SettingsWindow(QWidget):
         try:
             os.makedirs(IMAGE_DIR, exist_ok=True)
             ext = os.path.splitext(path)[1].lower() or ".png"
-            dst = os.path.join(IMAGE_DIR, "pattern%d%s" % (i, ext))
+            # 用时间戳命名，删掉再添加时不会覆盖到别的图案
+            import time as _time
+            dst = os.path.join(IMAGE_DIR, "pattern_%d%s" % (
+                int(_time.time() * 1000), ext))
             shutil.copyfile(path, dst)
         except Exception as e:
             print("复制图片失败:", e)
@@ -1029,14 +1102,26 @@ class SettingsWindow(QWidget):
         self.pat_cards[i].set_trigger(pretty_key(text.strip()))
         save_config(self.cfg)
 
-    def _remove_pattern(self, i):
-        self.cfg["patterns"][i]["key"] = ""
-        self.cfg["patterns"][i]["path"] = None
-        self.pat_cards[i].set_trigger(pretty_key(""))
+    def _add_pattern(self):
+        pats = self.cfg.get("patterns") or []
+        if len(pats) >= MAX_PATTERNS:
+            return
+        pats.append({"key": "", "path": None})
+        self.cfg["patterns"] = pats
+        save_config(self.cfg)
         self.win.reload_images()
         self.win.apply_settings()
-        self.pat_cards[i].preview.set_pixmap(self._current_pattern(i))
+        self._rebuild_patterns()
+
+    def _remove_pattern(self, i):
+        pats = self.cfg.get("patterns") or []
+        if 0 <= i < len(pats):
+            pats.pop(i)
+        self.cfg["patterns"] = pats
         save_config(self.cfg)
+        self.win.reload_images()
+        self.win.apply_settings()
+        self._rebuild_patterns()
 
     # ---------- 预设
     def _summary(self):
@@ -1048,8 +1133,9 @@ class SettingsWindow(QWidget):
             size = "中"
         lv = int(c.get("shake", 2))
         shake = {0: "不跳", 1: "1 级", 2: "2 级", 3: "3 级"}.get(lv, "2 级")
-        return "%s号 ・ %s跳动 ・ 按键停 %.1f 秒 ・ 最多 %d 个键帽" % (
-            size, shake, float(c.get("key_fade", 2.0)), int(c.get("max_keys", 16)))
+        return tr("%s号 ・ %s跳动 ・ 按键停 %.1f 秒 ・ 最多 %d 个键帽") % (
+            tr(size), tr(shake), float(c.get("key_fade", 2.0)),
+            int(c.get("max_keys", 16)))
 
     def _save_current(self):
         self.cfg["preset"] = "自定义"

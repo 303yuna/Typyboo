@@ -121,6 +121,9 @@ def build_pet_menu(win):
     act_quit.triggered.connect(QApplication.quit)
     _mark(act_quit, False)
     m.addAction(act_quit)
+
+    from i18n import apply_i18n
+    apply_i18n(m)
     return m
 
 

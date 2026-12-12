@@ -119,7 +119,10 @@ DEFAULT_CONFIG = {
         {"key": "⌫", "path": None},
     ],
     "preset": "标准",
+    "lang": "zh",       # 界面语言：zh / en / ja
 }
+
+MAX_PATTERNS = 20
 
 BASE_PET_H = 190
 STRIP_H = 40
@@ -143,8 +146,15 @@ def load_config():
         pass
     if not isinstance(cfg.get("images"), dict):
         cfg["images"] = dict(DEFAULT_CONFIG["images"])
-    if not isinstance(cfg.get("patterns"), list) or len(cfg["patterns"]) != 3:
+    if not isinstance(cfg.get("patterns"), list):
         cfg["patterns"] = [dict(p) for p in DEFAULT_CONFIG["patterns"]]
+    else:
+        pats = []
+        for p in cfg["patterns"][:MAX_PATTERNS]:
+            if isinstance(p, dict):
+                pats.append({"key": str(p.get("key") or ""),
+                             "path": p.get("path") or None})
+        cfg["patterns"] = pats
     try:
         cfg["max_keys"] = max(1, min(10, int(cfg.get("max_keys", 5))))
     except Exception:
@@ -587,11 +597,10 @@ def load_scene(cfg):
             frames[name] = pm
 
     patterns = []
-    for i in range(3):
-        item = cfg["patterns"][i] if i < len(cfg["patterns"]) else {}
+    for i, item in enumerate(cfg.get("patterns") or []):
         custom = item.get("path")
         pm = prepare_pixmap(custom, "pat_%d" % i) if custom else None
-        if pm is None:
+        if pm is None and i < 3:
             pm = prepare_pixmap(os.path.join(ASSET_DIR, "pattern%d.png" % i), "defpat_%d" % i)
         patterns.append(pm)
     return frames, patterns
@@ -1558,14 +1567,17 @@ def main():
         from PySide6.QtWidgets import QMessageBox
         box = QMessageBox()
         box.setWindowTitle("Typyboo")
-        box.setText("已经有一只在跑了，看屏幕右下角。")
+        from i18n import tr
+        box.setText(tr("已经有一只在跑了，看屏幕右下角。"))
         box.setIcon(QMessageBox.Information)
         box.setStandardButtons(QMessageBox.Ok)
         box.exec()
         return 0
     app._lock = lock
 
+    from i18n import set_lang, tr
     cfg = load_config()
+    set_lang(cfg.get("lang", "zh"))
     win = PetWindow(cfg)
     if not win.canvas.frames:
         print("assets 里没有图片，至少要 basic.png")

@@ -12,7 +12,9 @@
 - **按键条可调**：显示高度、键条粗细、淡出速度、停留时间、显示数量、不透明度都能在设置面板里拖。
 - **黑白自动识别**：按键条贴在头顶就采头顶上方的背景、贴在脚下就采脚下的背景，自动决定键帽用深色还是浅色。
 - **位置自适应**：拖到屏幕下边，按键条自动跑到头顶，免得弹跳时头被截掉；拖回中间又回到脚下。
-- **自定义图片**：静止、左手打字、右手打字、托盘图标，以及三个「按下某键时换成那张图」的图案，都能在「图像设置」里换。
+- **自定义图片**：静止、左手打字、右手打字、托盘图标，都能在「图像设置」里换。
+- **图案可增删**：给「按下某键时换成那张图」的图案绑键，最多加 20 个，随时删。
+- **三语界面**：中文 / English / 日本語，在基本设置里切，选中立即生效。
 - **预设**：安静 / 标准 / 活泼三档，一键切换大小、跳动幅度和按键停留。
 - **右键菜单**：置顶、锁定位置（鼠标穿透）、大小、打开设置、退出。
 
@@ -45,7 +47,7 @@ pyinstaller --noconfirm --clean --onefile --windowed --uac-admin ^
   --add-data "assets/pattern0.png;assets" ^
   --add-data "assets/pattern1.png;assets" ^
   --add-data "assets/pattern2.png;assets" ^
-  --hidden-import app_menu --hidden-import ui_settings --hidden-import ui_shot ^
+  --hidden-import app_menu --hidden-import ui_settings --hidden-import ui_shot --hidden-import i18n ^
   main.py
 ```
 
@@ -57,6 +59,7 @@ pyinstaller --noconfirm --clean --onefile --windowed --uac-admin ^
 | --- | --- |
 | `main.py` | 主程序：窗口、宠物画布、按键条、键盘监听、配置读写 |
 | `ui_settings.py` | 设置面板（基本 / 图像 / 预设三页） |
+| `i18n.py` | 中 / 英 / 日界面文案对照 |
 | `app_menu.py` | 右键菜单与托盘菜单 |
 | `ui_shot.py` | 截图小工具，调试用 |
 | `assets/` | 默认图片素材 |
