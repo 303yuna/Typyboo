@@ -21,6 +21,7 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QFontMetrics,
+    QFontDatabase,
     QIcon,
     QPainter,
     QPainterPath,
@@ -41,9 +42,11 @@ from pynput import keyboard as kb
 if getattr(sys, "frozen", False):
     BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
     ASSET_DIR = os.path.join(getattr(sys, "_MEIPASS", BASE_DIR), "assets")
+    FONT_DIR = os.path.join(getattr(sys, "_MEIPASS", BASE_DIR), "fonts")
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     ASSET_DIR = os.path.join(BASE_DIR, "assets")
+    FONT_DIR = os.path.join(BASE_DIR, "fonts")
 
 
 def _data_dir():
@@ -86,6 +89,25 @@ if sys.stdout is None or sys.stderr is None:
 # 配置、日志、缓存仍留 LOCALAPPDATA，桌面上不会多出杂文件。
 IMAGE_DIR = os.path.join(BASE_DIR, "images")
 CACHE_DIR = os.path.join(DATA_DIR, "_cache")
+
+
+def load_app_font():
+    """加载打包进去的鸿蒙字体，返回是否加载成功。"""
+    loaded = []
+    for weight in ("Regular", "Bold"):
+        p = os.path.join(FONT_DIR, "HarmonyOS_Sans_SC_%s.ttf" % weight)
+        if os.path.exists(p):
+            fid = QFontDatabase.addApplicationFont(p)
+            if fid >= 0:
+                loaded.append(fid)
+    if loaded:
+        fams = []
+        for fid in loaded:
+            fams += QFontDatabase.applicationFontFamilies(fid)
+        # 系统里若装了同名字体，addApplicationFont 不会覆盖，仍可用
+        return "HarmonyOS Sans SC" in fams
+    # 字体文件没打进来时，系统装了也能用
+    return "HarmonyOS Sans SC" in QFontDatabase.families()
 
 
 def default_image(name, cfg=None):
@@ -895,7 +917,7 @@ class KeyStrip(QWidget):
 
     def _build_font(self):
         # 键帽尺寸固定 40px 高，不跟宠物一起缩放
-        f = QFont("Microsoft YaHei UI")
+        f = QFont("HarmonyOS Sans SC")
         f.setPixelSize(14)
         f.setBold(True)
         self.font = f
@@ -1551,6 +1573,8 @@ def main():
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    if load_app_font():
+        app.setFont(QFont("HarmonyOS Sans SC"))
     try:
         if os.path.exists(STOP_FLAG):
             os.remove(STOP_FLAG)

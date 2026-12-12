@@ -64,6 +64,7 @@ pyinstaller --noconfirm --clean Typyboo.spec
 | `assets/` | 内置默认图片（打包进 exe） |
 | `images/` | 发布包里的图片目录，直接替换同名 PNG 就能换图；不存在时回退到 `assets/` |
 | `使用说明.txt` | 发布包里的简短说明 |
+| `fonts/` | 内置的鸿蒙字体子集（HarmonyOS Sans SC，SIL OFL 1.1） |
 | `run.bat` | 用 Python 启动源码 |
 
 配置、日志和缓存放在 `%LOCALAPPDATA%\Typyboo`，不写进程序目录，换版本不会丢设置。图片例外：发布包从 exe 旁边的 `images/` 读，设置里换过的图也存到那里，所以文件夹挪到哪，自定义图就跟到哪。
@@ -71,6 +72,8 @@ pyinstaller --noconfirm --clean Typyboo.spec
 ## 素材说明
 
 `assets/` 里的角色图片是 AI 生成的原创形象，随本项目一同发布。项目为非商业用途，不收取任何费用。
+
+界面字体用华为的 HarmonyOS Sans SC（开源，SIL OFL 1.1），这里只保留了界面和常用汉字所需的字形子集，中 / 英 / 日三语共用。字体文件在 `fonts/`，打包时嵌进 exe，运行时自动加载；系统里装了同名字体也能直接用。
 
 ## 许可
 

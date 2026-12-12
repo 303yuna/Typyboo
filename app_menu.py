@@ -41,7 +41,7 @@ def _mark(act, on):
 
 MENU_QSS = (
     "QMenu{background:#ffffff;border:1px solid #e3e7ec;border-radius:9px;"
-    "padding:4px;font-family:'Microsoft YaHei UI';font-size:11.5px;color:#1b1f24;}"
+    "padding:4px;font-family:'HarmonyOS Sans SC';font-size:11.5px;color:#1b1f24;}"
     "QMenu::item{padding:4px 18px 4px 26px;border-radius:6px;}"
     "QMenu::icon{left:8px;}"
     "QMenu::item:selected{background:#E5F1FB;color:#005A9E;}"

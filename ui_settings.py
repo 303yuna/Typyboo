@@ -8,7 +8,7 @@ import os
 import shutil
 
 from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -59,7 +59,7 @@ QSS = """
 QWidget#root { background: #F6F7F9; }
 QFrame#card { background: #FFFFFF; border: 1px solid #E8ECF0; border-radius: 14px; }
 QFrame#accent { background: #0078D7; }
-QLabel { font-family: 'Microsoft YaHei UI'; color: #1B2025; }
+QLabel { font-family: 'HarmonyOS Sans SC'; color: #1B2025; }
 QLabel#h1 { font-size: 21px; font-weight: 800; color: #0F1316; }
 QLabel#h1b { font-size: 12.5px; color: #9AA0A6; }
 QLabel#h2 { font-size: 13.5px; font-weight: 700; color: #14181C; }
@@ -70,38 +70,38 @@ QLabel#tagOff { background: #F1F3F5; color: #9298A0; border-radius: 8px;
                 padding: 2px 9px; font-size: 10.5px; }
 QPushButton[role="pill"] { background: #FFFFFF; border: 1px solid #E3E7EC;
     border-radius: 15px; padding: 8px 22px; color: #23282D; font-size: 12.5px;
-    font-family: 'Microsoft YaHei UI'; }
+    font-family: 'HarmonyOS Sans SC'; }
 QPushButton[role="pill"]:hover { border-color: #C9D0D6; }
 QPushButton[role="pill"]:checked { background: #0078D7; border-color: #0078D7;
     color: #FFFFFF; font-weight: 600; }
 QPushButton[role="tab"] { background: #FFFFFF; border: 1px solid #E3E7EC;
     border-radius: 16px; padding: 9px 28px; color: #23282D; font-size: 13px;
-    font-family: 'Microsoft YaHei UI'; }
+    font-family: 'HarmonyOS Sans SC'; }
 QPushButton[role="tab"]:checked { background: #12161A; border-color: #12161A;
     color: #FFFFFF; font-weight: 600; }
 QPushButton[role="primary"] { background: #0078D7; border: 1px solid #0078D7;
     border-radius: 11px; padding: 8px 16px; color: #FFFFFF; font-size: 12.5px;
-    font-weight: 600; font-family: 'Microsoft YaHei UI'; }
+    font-weight: 600; font-family: 'HarmonyOS Sans SC'; }
 QPushButton[role="primary"]:hover { background: #106EBE; border-color: #106EBE; }
 QPushButton[role="ghost"] { background: #FFFFFF; border: 1px solid #E3E7EC;
     border-radius: 11px; padding: 8px 16px; color: #23282D; font-size: 12.5px;
-    font-family: 'Microsoft YaHei UI'; }
+    font-family: 'HarmonyOS Sans SC'; }
 QPushButton[role="ghost"]:hover { border-color: #C9D0D6; }
 QPushButton[role="dark"] { background: #12161A; border: 1px solid #12161A;
     border-radius: 18px; padding: 10px 32px; color: #FFFFFF; font-size: 13px;
-    font-weight: 600; font-family: 'Microsoft YaHei UI'; }
+    font-weight: 600; font-family: 'HarmonyOS Sans SC'; }
 QPushButton[role="dark"]:hover { background: #262C33; }
 QPushButton[role="mini"] { background: #FFFFFF; border: 1px solid #E3E7EC;
     border-radius: 9px; padding: 4px 11px; color: #6C737A; font-size: 11px;
-    font-family: 'Microsoft YaHei UI'; }
+    font-family: 'HarmonyOS Sans SC'; }
 QPushButton[role="mini"]:hover { color: #23282D; border-color: #C9D0D6; }
 QPushButton[role="trigger"] { background: #F7F8FA; border: 1px solid #E8ECF0;
     border-radius: 10px; padding: 6px 14px; color: #3C4349; font-size: 11.5px;
-    font-family: 'Microsoft YaHei UI'; }
+    font-family: 'HarmonyOS Sans SC'; }
 QPushButton[role="trigger"]:hover { border-color: #C9D0D6; background: #FFFFFF; }
 QComboBox { background: #FFFFFF; border: 1px solid #E3E7EC; border-radius: 11px;
     padding: 8px 14px; font-size: 12.5px; color: #23282D; min-height: 20px;
-    font-family: 'Microsoft YaHei UI'; }
+    font-family: 'HarmonyOS Sans SC'; }
 QComboBox::drop-down { border: none; width: 22px; }
 QComboBox QAbstractItemView { border: 1px solid #E3E7EC; background: #FFFFFF;
     selection-background-color: #E5F1FB; selection-color: #005A9E; padding: 4px; }
@@ -198,7 +198,8 @@ class SliderRow(QWidget):
 
         lb = QLabel(label)
         lb.setObjectName("h2")
-        lb.setFixedWidth(96)
+        self.lb = lb
+        self._fit_label(label)
 
         self.s = QSlider(Qt.Horizontal)
         self.s.setRange(int(round(lo / step)), int(round(hi / step)))
@@ -217,6 +218,13 @@ class SliderRow(QWidget):
         h.addWidget(self.val)
 
         self.set_value(value)
+
+    def _fit_label(self, text):
+        fm = QFontMetrics(self.lb.font())
+        self.lb.setFixedWidth(min(170, max(96, fm.horizontalAdvance(text) + 10)))
+
+    def retranslate(self, text):
+        self._fit_label(text)
 
     def _text(self):
         v = self.s.value() * self.step
@@ -611,6 +619,9 @@ class SettingsWindow(QWidget):
 
         self.setWindowTitle(tr("Typyboo - 设置"))
         apply_i18n(self)
+        # 英文比中文宽，翻译后按实际文字重算滑块标签，免得被截断
+        for sl in getattr(self, "_sliders", []):
+            sl.retranslate(sl.lb.text())
 
     def _switch(self, idx):
         self.stack.setCurrentIndex(idx)
@@ -735,6 +746,8 @@ class SettingsWindow(QWidget):
                                   lambda v: self._set("strip_h", int(v)),
                                   fmt="px")
         c6.v.addWidget(self.sl_strip)
+        self._sliders = [self.sl_fade, self.sl_hold, self.sl_alpha,
+                         self.sl_gap, self.sl_strip]
 
         lb_num = QLabel("显示数量")
         lb_num.setObjectName("h2")
