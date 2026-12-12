@@ -791,20 +791,23 @@ class SettingsWindow(QWidget):
         grid = QGridLayout()
 
         # 语言：三语切换，选中即重建面板
+        # 四个标签统一按当前语言实测宽度，别写死 42——英文 "Language" 会被裁掉一半。
+        # 切语言会重建面板，所以每次都会按新语言重新量。
         lb_lang = QLabel(tr("语言"))
-        lb_lang.setFixedWidth(42)
-        lb_lang.setStyleSheet("color:#5C636A;")
+        lb_size = QLabel(tr("大小"))
+        lb_shake = QLabel(tr("跳动").strip().capitalize())
+        lb_jelly = QLabel(tr("Q 弹"))
+        labels = (lb_lang, lb_size, lb_shake, lb_jelly)
+        fm_lb = QFontMetrics(lb_lang.font())
+        lw = max(fm_lb.horizontalAdvance(lb.text()) for lb in labels) + 10
+        for lb in labels:
+            lb.setFixedWidth(lw)
+            lb.setStyleSheet("color:#5C636A;")
+
         self.pills_lang = Pills(LANGS, current_lang(), self._set_lang)
         grid.setContentsMargins(0, 2, 0, 2)
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(12)
-
-        lb_size = QLabel("大小")
-        lb_size.setFixedWidth(42)
-        lb_shake = QLabel("跳动")
-        lb_shake.setFixedWidth(42)
-        for lb in (lb_size, lb_shake):
-            lb.setStyleSheet("color:#5C636A;")
 
         self.pills_size = Pills(SCALES, float(self.cfg.get("scale", 1.0)),
                                 self._set_scale)
@@ -815,9 +818,6 @@ class SettingsWindow(QWidget):
         grid.addWidget(lb_shake, 1, 0)
         grid.addWidget(self.pills_shake, 1, 1)
 
-        lb_jelly = QLabel("Q 弹")
-        lb_jelly.setFixedWidth(42)
-        lb_jelly.setStyleSheet("color:#5C636A;")
         self.pills_jelly = Pills(JELLIES, int(self.cfg.get("jelly", 2)),
                                  lambda val: self._set("jelly", int(val)))
         grid.addWidget(lb_jelly, 2, 0)

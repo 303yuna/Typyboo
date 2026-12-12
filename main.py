@@ -527,6 +527,12 @@ def build_key_labels():
 
 KEY_LABELS = build_key_labels()
 
+# 两次 press 间隔小于这个值才算系统自动重复（长按）。人手连按同键一般 >100ms，
+# 系统自动重复约 30ms，取 60ms 居中。松键事件丢失时靠它把"残留后重按"认成新按下。
+REPEAT_GAP = 0.06
+# 键按着超过这么久没被 press/repeat 刷新，就当 release 丢了，强制松掉。
+STALE_KEY_AFTER = 1.2
+
 
 def label_of_key(key):
     """把 pynput 的键对象转成配置里存的键名，录制弹窗和运行时共用一套。"""
@@ -552,6 +558,7 @@ class KeyBridge(QObject):
         super().__init__(parent)
         self.listener = None
         self.down = set()
+        self.pressed_at = {}          # label -> 最近一次 press/repeat 的时间
 
     def _label(self, key):
         return label_of_key(key)
@@ -560,11 +567,17 @@ class KeyBridge(QObject):
         label = self._label(key)
         if not label:
             return
+        now = time.monotonic()
         if label in self.down:
-            # 长按的自动重复：只刷新"还在按"的时间，不重新 bump
-            self.repeated.emit()
-            return
+            # 只有间隔够短才是系统自动重复（长按）。间隔久说明上次 release 丢了、
+            # 这是新的一次按下，必须当新键处理，不然这一下被吞、帧停在旧键上。
+            if now - self.pressed_at.get(label, 0.0) < REPEAT_GAP:
+                self.pressed_at[label] = now
+                self.repeated.emit()
+                return
+            self.down.discard(label)
         self.down.add(label)
+        self.pressed_at[label] = now
         self.pressed.emit(label)
 
     def _on_release(self, key):
@@ -572,7 +585,17 @@ class KeyBridge(QObject):
         if not label:
             return
         self.down.discard(label)
+        self.pressed_at.pop(label, None)
         self.released.emit(label)
+
+    def sweep(self):
+        """清掉 release 丢失后一直卡在 down 里的键，让下次按下能正常 bump。"""
+        now = time.monotonic()
+        stale = [k for k, t in self.pressed_at.items() if now - t > STALE_KEY_AFTER]
+        for k in stale:
+            self.down.discard(k)
+            self.pressed_at.pop(k, None)
+            self.released.emit(k)
 
     def start(self):
         self.listener = kb.Listener(on_press=self._on_press, on_release=self._on_release)
@@ -759,6 +782,10 @@ class PetCanvas(QWidget):
         self.last_key = now
         self.key_count += 1
         self.held = True
+        # 按下的这一刻就把帧切过去，别等下一个 tick 的 16ms。
+        # tick 里也会算，但 paint 要是抢在 tick 前面就画成上一颗键的脸了。
+        if self.cfg.get("anim", True):
+            self.frame_name = "right" if (self.key_count - 1) % 2 else "left"
         h = shake_px(self.cfg) * self.scale
         if h <= 0.1:
             return
@@ -1433,10 +1460,18 @@ class PetWindow(QWidget):
     def on_key_down(self, label):
         self.strip.key_down(label)
         self.canvas.bump()
+        hit = False
         for i, item in enumerate(self.cfg.get("patterns") or []):
             if item.get("key") and item.get("key") == label:
                 self.canvas.flash_pattern(i)
+                hit = True
                 break
+        if not hit:
+            # 这颗键没绑图案：把上一颗图案键（比如退格）闪出的覆盖帧清掉。
+            # 不然按退格闪出图案后紧接着按空格，脸上一直还是退格的图案，
+            # 要等 1.3 秒覆盖自己过期才切回打字帧，看着就是"帧跟不上按键"。
+            self.canvas.override = None
+            self.canvas.override_until = 0.0
 
     def on_key_up(self, label):
         self.strip.key_up(label)
@@ -1452,11 +1487,15 @@ class PetWindow(QWidget):
         dt = min(0.1, max(0.001, now - self._last_tick))
         self._last_tick = now
         self.canvas.tick(dt)
-        # 兜底强制松开过：把键钩子和按键条里残留的键一起清掉，
-        # 不然键帽会一直卡在按下状态，得再按一遍同一颗才消。
+        # 清掉 release 丢失后卡在钩子里的键：否则下次按同一颗会被当长按吞掉，
+        # 帧就停在旧键上。sweep 会发 released，顺带把键帽放掉。
+        self.bridge.sweep()
+        # 宠物那边兜底强制松开过：按键条里还亮着的键帽也一起放掉，
+        # 不然它会一直卡在按下状态，得再按一遍同一颗才消。
         if getattr(self.canvas, "_stale_release", False):
             self.canvas._stale_release = False
             self.bridge.down.clear()
+            self.bridge.pressed_at.clear()
             self.strip.release_all()
         self.strip.tick(dt)
 
