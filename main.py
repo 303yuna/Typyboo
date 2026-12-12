@@ -974,6 +974,19 @@ class KeyStrip(QWidget):
             it.up = time.monotonic()
             self.update()
 
+    def release_all(self):
+        """兜底：松键事件丢了（切窗口/游戏抢焦点）时，把所有还亮着的键帽放掉。
+        不清的话它会一直停在蓝色按下状态，非得再按一遍同一颗键才消。"""
+        now = time.monotonic()
+        changed = False
+        for it in self.down.values():
+            if it.up is None:
+                it.up = now
+                changed = True
+        self.down.clear()
+        if changed:
+            self.update()
+
     def key_h(self):
         return KEY_H
 
@@ -1439,10 +1452,12 @@ class PetWindow(QWidget):
         dt = min(0.1, max(0.001, now - self._last_tick))
         self._last_tick = now
         self.canvas.tick(dt)
-        # 兜底强制松开过：把键钩子里残留的键清掉，下次按键才不会被当成"还按着"忽略
+        # 兜底强制松开过：把键钩子和按键条里残留的键一起清掉，
+        # 不然键帽会一直卡在按下状态，得再按一遍同一颗才消。
         if getattr(self.canvas, "_stale_release", False):
             self.canvas._stale_release = False
             self.bridge.down.clear()
+            self.strip.release_all()
         self.strip.tick(dt)
 
     # --- 鼠标
