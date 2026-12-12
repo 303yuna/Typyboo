@@ -36,7 +36,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-或者双击 `run.bat`。想直接跑打包好的版本，用 `Typyboo.exe`（ releases 里下，或自己按下面打包）；把它和 `TypybooGuard.exe` 放一起就有保活。
+或者双击 `run.bat`。想直接跑打包好的版本，从 releases 下 `Typyboo.zip`：解压得到一个 `Typyboo` 文件夹，里面有主程序、独立守护、`images/` 默认图和 `使用说明.txt`。两个 exe 要放在一起，一起移动。
 
 第一次启动会申请管理员权限——开了才能抓到以管理员身份运行的游戏里的按键。不提权也能用，只是在普通程序里打字有反应。
 
@@ -61,10 +61,12 @@ pyinstaller --noconfirm --clean Typyboo.spec
 | `i18n.py` | 中 / 英 / 日界面文案对照 |
 | `app_menu.py` | 右键菜单与托盘菜单 |
 | `ui_shot.py` | 截图小工具，调试用 |
-| `assets/` | 默认图片素材 |
+| `assets/` | 内置默认图片（打包进 exe） |
+| `images/` | 发布包里的图片目录，直接替换同名 PNG 就能换图；不存在时回退到 `assets/` |
+| `使用说明.txt` | 发布包里的简短说明 |
 | `run.bat` | 用 Python 启动源码 |
 
-配置、自定义图片和日志都放在 `%LOCALAPPDATA%\Typyboo`，不写进程序目录，所以换版本不会丢设置。
+配置、日志和缓存放在 `%LOCALAPPDATA%\Typyboo`，不写进程序目录，换版本不会丢设置。图片例外：发布包从 exe 旁边的 `images/` 读，设置里换过的图也存到那里，所以文件夹挪到哪，自定义图就跟到哪。
 
 ## 素材说明
 

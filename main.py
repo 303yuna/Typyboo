@@ -82,8 +82,18 @@ if sys.stdout is None or sys.stderr is None:
         sys.stdout = _log
     if sys.stderr is None:
         sys.stderr = _log
-IMAGE_DIR = os.path.join(DATA_DIR, "images")
+# 图片目录放在 exe 旁边：压缩包解压后 images/ 里的图直接替换就生效。
+# 配置、日志、缓存仍留 LOCALAPPDATA，桌面上不会多出杂文件。
+IMAGE_DIR = os.path.join(BASE_DIR, "images")
 CACHE_DIR = os.path.join(DATA_DIR, "_cache")
+
+
+def default_image(name, cfg=None):
+    """默认图路径：优先 exe 旁边的 images/，没有就用打包进去的内置图。"""
+    local = os.path.join(IMAGE_DIR, name + ".png")
+    if os.path.exists(local):
+        return local
+    return os.path.join(ASSET_DIR, name + ".png")
 
 # ---------------------------------------------------------------- 配置
 
@@ -586,7 +596,7 @@ def load_scene(cfg):
         custom = (cfg.get("images") or {}).get(name)
         pm = prepare_pixmap(custom, "img_" + name) if custom else None
         if pm is None:
-            pm = prepare_pixmap(os.path.join(ASSET_DIR, name + ".png"), "def_" + name)
+            pm = prepare_pixmap(default_image(name), "def_" + name)
         if pm is not None:
             frames[name] = pm
 
@@ -595,7 +605,7 @@ def load_scene(cfg):
         custom = item.get("path")
         pm = prepare_pixmap(custom, "pat_%d" % i) if custom else None
         if pm is None and i < 3:
-            pm = prepare_pixmap(os.path.join(ASSET_DIR, "pattern%d.png" % i), "defpat_%d" % i)
+            pm = prepare_pixmap(default_image("pattern%d" % i), "defpat_%d" % i)
         patterns.append(pm)
     return frames, patterns
 
@@ -650,7 +660,9 @@ def build_app_icon(cfg, frames=None):
     path = (cfg.get("images") or {}).get("icon")
     pm = prepare_pixmap(path, "img_icon") if path else None
     if pm is None:
-        pm = prepare_pixmap(os.path.join(ASSET_DIR, "app.ico"), "app_ico")
+        icon_local = os.path.join(IMAGE_DIR, "icon.png")
+        icon_src = icon_local if os.path.exists(icon_local) else os.path.join(ASSET_DIR, "app.ico")
+        pm = prepare_pixmap(icon_src, "app_ico")
     if pm is None or pm.isNull():
         if frames:
             pm = frames.get("basic")

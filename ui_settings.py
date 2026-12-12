@@ -38,6 +38,7 @@ from main import (
     MAX_PATTERNS,
     SCALES,
     SHAKES,
+    default_image,
     forget_admin,
     is_admin,
     load_config,
@@ -975,9 +976,10 @@ class SettingsWindow(QWidget):
     def _current_pixmap(self, which):
         custom = (self.cfg.get("images") or {}).get(which)
         if which == "icon":
-            return prepare_pixmap(custom or os.path.join(ASSET_DIR, "app.ico"),
-                                  "img_icon")
-        path = custom or os.path.join(ASSET_DIR, which + ".png")
+            icon_local = os.path.join(IMAGE_DIR, "icon.png")
+            fallback = icon_local if os.path.exists(icon_local) else os.path.join(ASSET_DIR, "app.ico")
+            return prepare_pixmap(custom or fallback, "img_icon")
+        path = custom or default_image(which)
         return prepare_pixmap(path, ("img_%s" % which) if custom else ("def_%s" % which))
 
     def _current_pattern(self, i):
@@ -985,8 +987,7 @@ class SettingsWindow(QWidget):
         if path:
             return prepare_pixmap(path, "pat_%d" % i)
         if i < 3:
-            return prepare_pixmap(os.path.join(ASSET_DIR, "pattern%d.png" % i),
-                                  "defpat_%d" % i)
+            return prepare_pixmap(default_image("pattern%d" % i), "defpat_%d" % i)
         return None
 
     # ---------- 改动
