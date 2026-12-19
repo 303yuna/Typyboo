@@ -534,6 +534,38 @@ REPEAT_GAP = 0.06
 STALE_KEY_AFTER = 1.2
 
 
+# --- 背景明暗的感知曲线 --------------------------------------------------
+# 屏幕取到的是 sRGB 亮度（0-255），但人眼看明暗不是线性的：暗部一点点变化就很敏感，
+# 亮部要变很多才觉出来。先把 0-255 线性化再按 CIE L* 换算成人眼感知亮度 0-1，
+# 然后用 smoothstep 在 [LO, HI] 之间连续过渡。这样从黑到白是一条平滑的 S 曲线，
+# 不再是"到 132 就啪一下跳、到 112 又跳回去"的数字阶跃。
+CONTRAST_LO = 0.42      # 感知亮度低于这个 → 深背景 → 浅键帽 + 宠物白边
+CONTRAST_HI = 0.58      # 高于这个 → 亮背景 → 深键帽
+
+
+def perceived_lightness(v):
+    """sRGB 亮度 0-255 → 人眼感知亮度 0-1（CIE L* / 100）。"""
+    c = max(0.0, min(1.0, v / 255.0))
+    lin = c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    l = 116.0 * (lin ** (1.0 / 3.0)) - 16.0 if lin > 0.008856 else 903.3 * lin
+    return max(0.0, min(1.0, l / 100.0))
+
+
+def smoothstep(lo, hi, x):
+    """两端平缓、中间平滑过渡的 S 曲线，输出 0-1。"""
+    if x <= lo:
+        return 0.0
+    if x >= hi:
+        return 1.0
+    t = (x - lo) / (hi - lo)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def contrast_of_luma(v):
+    """采到的 sRGB 亮度 → 连续对比度 1=亮背景(深键帽) 0=暗背景(浅键帽)。"""
+    return smoothstep(CONTRAST_LO, CONTRAST_HI, perceived_lightness(v))
+
+
 def label_of_key(key):
     """把 pynput 的键对象转成配置里存的键名，录制弹窗和运行时共用一套。"""
     if key in KEY_LABELS:
@@ -764,7 +796,7 @@ class PetCanvas(QWidget):
         self._stale_release = False
         self._cached = {}
         self.white = {}
-        self.theme = "light"
+        self.contrast = 1.0         # 连续：1=亮背景(原图) 0=暗背景(白边渐显)
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
 
     def set_scene(self, frames, patterns):
@@ -887,8 +919,10 @@ class PetCanvas(QWidget):
         pm = self.pixmap_for(name)
         if pm is None:
             return
-        if self.theme == "dark" and self.white.get(name) is not None:
-            pm = self.white[name]
+        # 白边强度 = 1 - 对比度：深背景白边全显、亮背景全隐，中间连续过渡。
+        # 白边图比原图大一圈（outlined 加了 padding），按中心对齐叠在原图上。
+        white_pm = self.white.get(name)
+        edge_alpha = 1.0 - max(0.0, min(1.0, self.contrast))
         p = QPainter(self)
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
 
@@ -915,6 +949,16 @@ class PetCanvas(QWidget):
         h = pm.height() * zoom * sub * self.squash * stretch
         x = (self.width() - w) / 2 + sway + dx
         y = self.height() - h - 4 - self.DRIFT_Y + self.jy + bob + dy
+        if white_pm is not None and edge_alpha > 0.01 and not white_pm.isNull():
+            # 白边图按同样的缩放比画，中心跟原图对齐，只让描边那圈露出来
+            scale = h / pm.height() if pm.height() else 1.0
+            ww = white_pm.width() * scale * sub
+            wh = white_pm.height() * scale * sub * self.squash * stretch
+            cx, cy = x + w / 2.0, y + h / 2.0
+            p.setOpacity(edge_alpha)
+            p.drawPixmap(QRectF(cx - ww / 2.0, cy - wh / 2.0, ww, wh),
+                         white_pm, QRectF(white_pm.rect()))
+            p.setOpacity(1.0)
         p.drawPixmap(QRectF(x, y, w, h), pm, QRectF(pm.rect()))
         p.end()
 
@@ -950,7 +994,8 @@ class KeyStrip(QWidget):
         self.align_right = True
         self._fading = None
         self._next_at = 0.0
-        self.theme = "light"        # 背景亮 → 深色键帽；背景暗 → 浅色键帽 + 宠物白边
+        self.contrast = 1.0         # 连续：1=亮背景(深键帽) 0=暗背景(浅键帽+白边)
+        self._contrast_target = 1.0
         self._bg_luma = None
         self.down = {}
 
@@ -1022,6 +1067,18 @@ class KeyStrip(QWidget):
 
     def tick(self, dt=1 / 60.0):
         now = time.monotonic()
+        # 对比度逐帧平滑追目标：约 0.4 秒到位，背景渐变时键帽颜色跟着慢慢变，
+        # 不会"啪"一下跳。差值很小就停，省得一直重绘。
+        d = self._contrast_target - self.contrast
+        if abs(d) > 0.002:
+            self.contrast += d * (1.0 - math.exp(-9.0 * dt))
+            self.update()
+            canvas = getattr(self.win, "canvas", None)
+            if canvas is not None:
+                canvas.contrast = self.contrast
+                canvas.update()
+        else:
+            self.contrast = self._contrast_target
         if not self.items:
             return
         fade = max(0.1, min(2.0, float(self.cfg.get("key_fade", 0.8))))
@@ -1146,7 +1203,7 @@ class KeyStrip(QWidget):
         """采按键条紧挨着的窗口外侧背景，决定键帽用深色还是浅色。
         键帽在头顶就采宠物头顶上方，在脚下就采脚下；不再看宠物左右两边。"""
         if not self.cfg.get("auto_contrast", True):
-            self.theme = "light"
+            self._contrast_target = 1.0
             return
         try:
             scr = QApplication.primaryScreen().availableGeometry()
@@ -1173,22 +1230,12 @@ class KeyStrip(QWidget):
             vals.sort()
             luma = vals[len(vals) // 2]
 
-            # 抖掉小波动，跨过明确门槛才换，免得背景一动就闪
-            if self._bg_luma is not None and abs(luma - self._bg_luma) < 16:
-                self._bg_luma = luma
+            # 小波动先抖掉：亮度差不到 8 就当没变，免得鼠标一动就微微浮动
+            if self._bg_luma is not None and abs(luma - self._bg_luma) < 8:
                 return
             self._bg_luma = luma
-            old = self.theme
-            if luma >= 132:
-                self.theme = "light"
-            elif luma <= 112:
-                self.theme = "dark"
-            if old != self.theme:
-                self.update()
-                canvas = getattr(self.win, "canvas", None)
-                if canvas is not None:
-                    canvas.theme = self.theme
-                    canvas.update()
+            # 感知曲线算出连续目标（不是 0/1 跳变），剩下的交给 tick 逐帧平滑追过去
+            self._contrast_target = contrast_of_luma(luma)
         except Exception:
             pass
 
@@ -1202,7 +1249,8 @@ class KeyStrip(QWidget):
         alpha_k = max(0.2, min(1.0, float(self.cfg.get("key_alpha", 0.9))))
         # 底色可以半透明，字不行 —— 半透明时字衰减得慢一些，不然糊成一团看不出来
         alpha_t = max(0.78, alpha_k ** 0.45)
-        light_bg = (self.theme == "light")
+        t = max(0.0, min(1.0, self.contrast))    # 1=亮背景(深键帽) 0=暗背景(浅键帽)
+        lerp = lambda a, b: a + (b - a) * t      # 暗背景色 → 亮背景色
         for it in self.visible_items:
             a = max(0.0, min(1.0, it.alpha)) * alpha_k
             at = max(0.0, min(1.0, it.alpha)) * alpha_t
@@ -1216,14 +1264,12 @@ class KeyStrip(QWidget):
             path = QPainterPath()
             path.addRoundedRect(rect, r, r)
 
-            if light_bg:
-                base = QColor(24, 28, 34)
-                txt0 = QColor(238, 245, 248)
-                edge = QColor(255, 255, 255, int(30 * a + 80 * a * hot))
-            else:
-                base = QColor(247, 250, 251)
-                txt0 = QColor(26, 31, 36)
-                edge = QColor(16, 22, 26, int(26 * a + 60 * a * hot))
+            # 两套配色按感知对比度连续插值，中间灰背景就是中间色，不再二选一跳变
+            base = QColor(int(lerp(247, 24)), int(lerp(250, 28)), int(lerp(251, 34)))
+            txt0 = QColor(int(lerp(26, 238)), int(lerp(31, 245)), int(lerp(36, 248)))
+            edge_a = int(lerp(26, 30) * a + lerp(60, 80) * a * hot)
+            edge = QColor(int(lerp(16, 255)), int(lerp(22, 255)),
+                          int(lerp(26, 255)), edge_a)
 
             hotc = QColor(0, 120, 215)   # Win10 蓝 #0078D7
             bg = QColor(
@@ -1249,8 +1295,8 @@ class KeyStrip(QWidget):
             p.setFont(self.font)
             # 字加一圈反色细边，浅底深字就给白边、深底白字就给黑边，
             # 这样背景再怎么花字也不会糊
-            edge_txt = QColor(0, 0, 0, int(115 * at)) if light_bg else \
-                QColor(255, 255, 255, int(115 * at))
+            edge_txt = QColor(int(lerp(255, 0)), int(lerp(255, 0)),
+                              int(lerp(255, 0)), int(115 * at))
             p.setPen(edge_txt)
             for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 p.drawText(rect.translated(dx, dy), Qt.AlignCenter, it.label)
